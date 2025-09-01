@@ -1,0 +1,37 @@
+# Data files
+*.csv
+*.json
+*.sql
+
+# Data directories
+all_stations/
+us/
+usa/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+venv/
+env/
+ENV/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Analysis outputs
+*.png
+*.jpg
+*.jpeg
+*.pdf
