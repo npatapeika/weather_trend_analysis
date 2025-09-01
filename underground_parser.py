@@ -2,6 +2,9 @@ import json
 import csv
 from datetime import datetime
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 def parse_detailed_json(data):
     results = data['results']
@@ -70,7 +73,12 @@ def main():
         'USC00186350',  # New York City
     ]
 
-    base_directory = r"C:\Users\natalia\Desktop\data_analysis\undeground_weather_data\all_stations"
+    # Use environment variable or default to relative path
+    base_directory = os.getenv('STATIONS_DATA_DIR', 'all_stations')
+    
+    # Convert to absolute path if it's relative
+    if not os.path.isabs(base_directory):
+        base_directory = os.path.join(os.getcwd(), base_directory)
 
     for station in stations:
         station_folder = os.path.join(base_directory, station)
@@ -81,6 +89,7 @@ def main():
             process_station_data(station_folder, output_file)
         else:
             print(f"Folder not found for station: {station}")
+            print(f"Expected path: {station_folder}")
 
 if __name__ == "__main__":
     main()

@@ -1,0 +1,8 @@
+{
+    "s3_bucket": "${S3_BUCKET}",
+    "s3_aws_key_id": "${AWS_ACCESS_KEY_ID}",
+    "s3_aws_secret_key": "${AWS_SECRET_ACCESS_KEY}",
+    "aws_region": "${AWS_REGION}",
+    "underground_weather_data": "${UNDERGROUND_WEATHER_TABLE}",
+    "athena_results_bucket": "${ATHENA_RESULTS_BUCKET}"
+}

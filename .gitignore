@@ -1,7 +1,10 @@
 # Data files
 *.csv
-*.json
+athena_config.json
 *.sql
+
+# Environment variables
+.env
 
 # Data directories
 all_stations/

@@ -5,6 +5,9 @@ import requests
 from requests.adapters import HTTPAdapter
 from requests.packages.urllib3.util.retry import Retry
 import json
+from dotenv import load_dotenv
+
+load_dotenv()
 
 def create_session_with_retries():
     session = requests.Session()
@@ -45,7 +48,7 @@ def ncdc_params(station, date):
 
 WEATHER_SOURCES = [
     WeatherSource('NCEI', 'https://www.ncei.noaa.gov/access/services/data/v1', None, ncei_params),
-    WeatherSource('NCDC', 'https://www.ncdc.noaa.gov/cdo-web/api/v2/data', 'OythWHnQcfLlUSANLzrPkkPeXGUqhNiR', ncdc_params),
+    WeatherSource('NCDC', 'https://www.ncdc.noaa.gov/cdo-web/api/v2/data', os.getenv('NCDC_API_TOKEN'), ncdc_params),
 ]
 
 def scrape_station(station):

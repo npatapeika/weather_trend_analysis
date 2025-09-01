@@ -2,18 +2,25 @@ import sys
 import json
 import pandas as pd
 import matplotlib.pyplot as plt
+import os
 from pyathena import connect
+from dotenv import load_dotenv
 from data_functions import *
 from scrapped_data_analysis import *
 from temperature_trend_analysis import *
 
+load_dotenv()
+
 config_file = sys.argv[1] if len(sys.argv) > 1 else "athena_config.json"
 ddl_output_file = sys.argv[2] if len(sys.argv) > 2 else "ddl_output.sql"
 
-with open(config_file) as file:
-    config = json.load(file)
+# Load config with environment variable fallback
+config = {}
+if os.path.exists(config_file):
+    with open(config_file) as file:
+        config = json.load(file)
 
-underground_weather_table = config["underground_weather_data"]
+underground_weather_table = os.getenv('UNDERGROUND_WEATHER_TABLE') or config.get("underground_weather_data", "underground_weather.underground_weather")
 
 def prepare_dataframe(df):
     df['date'] = pd.to_datetime(df['date'])

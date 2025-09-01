@@ -168,18 +168,6 @@ def plot_precipitation(data):
     plt.tight_layout()
     return fig
 
-
-def process_precipitation_data_by_month(df,  year_column='year', month_column='month'):
-
-    df['city'] = df['station'].map(station_to_city)
-    
-    grouped = df.groupby([year_column, month_column, 'city'])
-    monthly_avg_precipitation = grouped['precipitation'].mean().reset_index()
-    
-    monthly_avg_precipitation.columns = [year_column, month_column, 'city', 'precipitation_mean']
-       
-    return monthly_avg_precipitation
-
 def process_total_precipitation_by_year(df, year_column='year'):
   
     if 'station' in df.columns:

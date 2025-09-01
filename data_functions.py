@@ -1,14 +1,21 @@
 import pandas as pd
 from pyathena import connect
 import matplotlib
-matplotlib.use('TkAgg', force=True)
+import os
+from dotenv import load_dotenv
 
-def get_athena_connection(config):
-    s3_bucket = config["s3_bucket"]
-    s3_aws_key_id = config["s3_aws_key_id"]
-    s3_aws_secret_key = config["s3_aws_secret_key"]
-    aws_region = config["aws_region"]
-    athena_results_bucket = config["athena_results_bucket"]
+matplotlib.use('TkAgg', force=True)
+load_dotenv()
+
+def get_athena_connection(config=None):
+    # Use environment variables with fallback to config file
+    s3_aws_key_id = os.getenv('AWS_ACCESS_KEY_ID') or (config and config.get("s3_aws_key_id"))
+    s3_aws_secret_key = os.getenv('AWS_SECRET_ACCESS_KEY') or (config and config.get("s3_aws_secret_key"))
+    aws_region = os.getenv('AWS_REGION') or (config and config.get("aws_region"))
+    athena_results_bucket = os.getenv('ATHENA_RESULTS_BUCKET') or (config and config.get("athena_results_bucket"))
+    
+    if not all([s3_aws_key_id, s3_aws_secret_key, aws_region, athena_results_bucket]):
+        raise ValueError("Missing required AWS configuration. Check environment variables or config file.")
 
     # Connect to Athena
     conn = connect(s3_staging_dir=athena_results_bucket,
