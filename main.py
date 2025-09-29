@@ -4,6 +4,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import os
 import argparse
+import logging
+from datetime import datetime
 from pyathena import connect
 from dotenv import load_dotenv
 from data_functions import *
@@ -11,6 +13,35 @@ from scrapped_data_analysis import *
 from temperature_trend_analysis import *
 
 load_dotenv()
+
+def setup_logging(verbose=False, output_dir='.'):
+    """Setup logging configuration"""
+    log_level = logging.DEBUG if verbose else logging.INFO
+    log_filename = os.path.join(output_dir, f"weather_analysis_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
+
+    # Create formatter
+    formatter = logging.Formatter(
+        '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
+
+    # Setup file handler
+    file_handler = logging.FileHandler(log_filename)
+    file_handler.setLevel(log_level)
+    file_handler.setFormatter(formatter)
+
+    # Setup console handler
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.WARNING if not verbose else logging.INFO)
+    console_handler.setFormatter(formatter)
+
+    # Setup root logger
+    logger = logging.getLogger()
+    logger.setLevel(log_level)
+    logger.addHandler(file_handler)
+    logger.addHandler(console_handler)
+
+    return logger, log_filename
 
 def parse_arguments():
     parser = argparse.ArgumentParser(
@@ -55,117 +86,254 @@ Examples:
     
     return parser.parse_args()
 
-args = parse_arguments()
+def validate_arguments(args):
+    """Validate command line arguments"""
+    logger = logging.getLogger(__name__)
 
-config_file = args.config
-if args.verbose:
-    print(f"Using configuration file: {config_file}")
+    # Validate year range
+    if args.start_year < 1900 or args.start_year > 2100:
+        raise ValueError(f"Invalid start_year: {args.start_year}. Must be between 1900 and 2100")
 
-# Load config with environment variable fallback
-config = {}
-if os.path.exists(config_file):
-    with open(config_file) as file:
-        config = json.load(file)
-elif not args.config == 'athena_config.json':  # Only warn if user specified custom config
-    print(f"Warning: Configuration file {config_file} not found. Using environment variables only.")
+    if args.end_year < 1900 or args.end_year > 2100:
+        raise ValueError(f"Invalid end_year: {args.end_year}. Must be between 1900 and 2100")
 
-underground_weather_table = args.table or os.getenv('UNDERGROUND_WEATHER_TABLE') or config.get("underground_weather_data", "underground_weather.underground_weather")
+    if args.start_year > args.end_year:
+        raise ValueError(f"start_year ({args.start_year}) cannot be greater than end_year ({args.end_year})")
 
-if args.verbose:
-    print(f"Using table: {underground_weather_table}")
-    print(f"Date range: {args.start_year} - {args.end_year}")
-    if args.station:
-        print(f"Analyzing station: {args.station}")
-    else:
-        print("Analyzing all stations")
+    # Validate output directory
+    if not os.path.exists(args.output_dir):
+        try:
+            os.makedirs(args.output_dir, exist_ok=True)
+            logger.info(f"Created output directory: {args.output_dir}")
+        except OSError as e:
+            raise ValueError(f"Cannot create output directory '{args.output_dir}': {e}")
 
-def prepare_dataframe(df):
-    df['date'] = pd.to_datetime(df['date'])
-    df['year'] = df['date'].dt.year
-    df['month'] = df['date'].dt.month
-    return df
+    if not os.access(args.output_dir, os.W_OK):
+        raise ValueError(f"Output directory '{args.output_dir}' is not writable")
 
-# Main execution
-try:
-    conn = get_athena_connection(config)
-    if args.verbose:
-        print("Database connection established successfully")
-    
-    df = get_underground_weather_data(conn, underground_weather_table, 
-                                    start_year=args.start_year, 
-                                    end_year=args.end_year,
-                                    station=args.station)
-    
-    if df is None or df.empty:
-        print("No data retrieved from database. Check your configuration and table name.")
-        exit(1)
-        
-    print("Original DataFrame columns:")
-    print(df.columns)
-    print(f"Retrieved {len(df)} records")
-    
-    df = prepare_dataframe(df)
+    logger.debug(f"Arguments validated successfully")
 
-    # Plot seasonal data
-    seasonal_data, variability_data, figs = analyze_and_plot_weather_data(df)
+def load_configuration(config_file, logger):
+    """Load configuration with proper error handling"""
+    config = {}
 
-    # Perform temperature trend analysis
-    results, trend_figs = analyze_temperature_trends(seasonal_data)
+    try:
+        if os.path.exists(config_file):
+            logger.info(f"Loading configuration from: {config_file}")
+            with open(config_file, 'r') as file:
+                config = json.load(file)
+            logger.debug(f"Configuration loaded successfully with {len(config)} parameters")
+        else:
+            if config_file != 'athena_config.json':  # Only warn if user specified custom config
+                logger.warning(f"Configuration file {config_file} not found. Using environment variables only.")
+            else:
+                logger.info("Using default configuration with environment variables")
+    except json.JSONDecodeError as e:
+        logger.error(f"Invalid JSON in configuration file {config_file}: {e}")
+        raise ValueError(f"Configuration file contains invalid JSON: {e}")
+    except IOError as e:
+        logger.error(f"Error reading configuration file {config_file}: {e}")
+        raise ValueError(f"Cannot read configuration file: {e}")
 
-    # Print results
-    print("\nTemperature Trend Analysis Results:")
-    print(results)
+    return config
 
-    # Plot precipitation data
-    monthly_avg_precipitation = process_precipitation_data_by_month(df)
+def prepare_dataframe(df, logger):
+    """Prepare dataframe with proper error handling"""
+    try:
+        logger.info("Preparing dataframe for analysis")
 
-    print("\nMonthly Average Precipitation Data:")
-    print(monthly_avg_precipitation.head())
+        # Validate required columns
+        required_columns = ['date']
+        missing_columns = [col for col in required_columns if col not in df.columns]
+        if missing_columns:
+            raise ValueError(f"Missing required columns: {missing_columns}")
 
-    precipitation_fig = plot_precipitation(monthly_avg_precipitation)
+        # Convert date column
+        df['date'] = pd.to_datetime(df['date'], errors='coerce')
+        invalid_dates = df['date'].isna().sum()
+        if invalid_dates > 0:
+            logger.warning(f"Found {invalid_dates} invalid dates, dropping these rows")
+            df = df.dropna(subset=['date'])
 
-    total_precipitation_data = process_total_precipitation_by_year(df)
-    total_precipitation_fig = plot_total_precipitation_by_year(total_precipitation_data)
-        
-    if not args.no_plots:
-        if args.verbose:
-            print("Displaying interactive plots...")
-        
-        for seasonal_fig, variability_fig in figs:
-            plt.figure(seasonal_fig.number)
-            plt.draw()
-            plt.pause(0.1)
-            plt.figure(variability_fig.number)
-            plt.draw()
-            plt.pause(0.1)
-        
-        for fig in trend_figs:
-            plt.figure(fig.number)
-            plt.draw()
-            plt.pause(0.1)
-        
-        plt.figure(precipitation_fig.number)
-        plt.draw()
-        plt.pause(0.1)
-        
-        plt.figure(total_precipitation_fig.number)
-        plt.draw()
-        plt.pause(0.1)
-        
-        plt.show(block=True)
-    else:
-        if args.verbose:
-            print("Skipping interactive plots (--no-plots flag used)")
-        
-        # Close all figures to free memory
-        plt.close('all')  
+        df['year'] = df['date'].dt.year
+        df['month'] = df['date'].dt.month
 
-               
-except Exception as e:
-    print(f"An error occurred: {e}")
-    import traceback
-    traceback.print_exc()
+        logger.info(f"DataFrame prepared successfully: {len(df)} records from {df['year'].min()} to {df['year'].max()}")
+        return df
+    except Exception as e:
+        logger.error(f"Error preparing dataframe: {e}")
+        raise
 
-finally:
-    if 'conn' in locals():
-        conn.close()
+def main():
+    """Main execution function with comprehensive error handling"""
+    logger = None
+    conn = None
+
+    try:
+        # Parse arguments
+        args = parse_arguments()
+
+        # Setup logging
+        logger, log_filename = setup_logging(args.verbose, args.output_dir)
+        logger.info("=== Weather Data Analysis Started ===")
+        logger.info(f"Command line arguments: {vars(args)}")
+        logger.info(f"Log file: {log_filename}")
+
+        # Validate arguments
+        validate_arguments(args)
+
+        # Load configuration
+        config = load_configuration(args.config, logger)
+
+        # Get table name
+        underground_weather_table = (args.table or
+                                    os.getenv('UNDERGROUND_WEATHER_TABLE') or
+                                    config.get("underground_weather_data", "underground_weather.underground_weather"))
+
+        logger.info(f"Using table: {underground_weather_table}")
+        logger.info(f"Analysis period: {args.start_year} - {args.end_year}")
+
+        if args.station:
+            logger.info(f"Analyzing specific station: {args.station}")
+        else:
+            logger.info("Analyzing all available stations")
+
+        # Establish database connection
+        try:
+            logger.info("Establishing database connection...")
+            conn = get_athena_connection(config)
+            logger.info("Database connection established successfully")
+        except Exception as e:
+            logger.error(f"Failed to establish database connection: {e}")
+            raise ConnectionError(f"Database connection failed: {e}")
+
+        # Retrieve data
+        try:
+            logger.info("Retrieving weather data from database...")
+            df = get_underground_weather_data(conn, underground_weather_table,
+                                            start_year=args.start_year,
+                                            end_year=args.end_year,
+                                            station=args.station)
+
+            if df is None or df.empty:
+                error_msg = "No data retrieved from database. Check your configuration and table name."
+                logger.error(error_msg)
+                print(error_msg)
+                return 1
+
+            logger.info(f"Retrieved {len(df)} records successfully")
+            logger.debug(f"DataFrame columns: {list(df.columns)}")
+            print("Original DataFrame columns:")
+            print(df.columns)
+            print(f"Retrieved {len(df)} records")
+
+        except Exception as e:
+            logger.error(f"Failed to retrieve data: {e}")
+            raise
+
+        # Prepare dataframe
+        try:
+            df = prepare_dataframe(df, logger)
+        except Exception as e:
+            logger.error(f"Failed to prepare dataframe: {e}")
+            raise
+
+        # Perform analysis
+        try:
+            logger.info("Starting seasonal weather data analysis...")
+            seasonal_data, variability_data, figs = analyze_and_plot_weather_data(df)
+            logger.info(f"Seasonal analysis completed: {len(seasonal_data)} seasonal records")
+
+            logger.info("Starting temperature trend analysis...")
+            results, trend_figs = analyze_temperature_trends(seasonal_data)
+            logger.info(f"Temperature trend analysis completed: {len(results)} trend results")
+
+            print("\nTemperature Trend Analysis Results:")
+            print(results)
+
+            logger.info("Processing precipitation data...")
+            monthly_avg_precipitation = process_precipitation_data_by_month(df)
+            logger.info(f"Monthly precipitation processing completed: {len(monthly_avg_precipitation)} records")
+
+            print("\nMonthly Average Precipitation Data:")
+            print(monthly_avg_precipitation.head())
+
+            precipitation_fig = plot_precipitation(monthly_avg_precipitation)
+            total_precipitation_data = process_total_precipitation_by_year(df)
+            total_precipitation_fig = plot_total_precipitation_by_year(total_precipitation_data)
+
+            logger.info("All analysis completed successfully")
+
+        except Exception as e:
+            logger.error(f"Analysis failed: {e}")
+            raise
+
+        # Handle plotting
+        try:
+            if not args.no_plots:
+                logger.info("Displaying interactive plots...")
+
+                for i, (seasonal_fig, variability_fig) in enumerate(figs):
+                    logger.debug(f"Displaying seasonal and variability plots {i+1}")
+                    plt.figure(seasonal_fig.number)
+                    plt.draw()
+                    plt.pause(0.1)
+                    plt.figure(variability_fig.number)
+                    plt.draw()
+                    plt.pause(0.1)
+
+                for i, fig in enumerate(trend_figs):
+                    logger.debug(f"Displaying trend plot {i+1}")
+                    plt.figure(fig.number)
+                    plt.draw()
+                    plt.pause(0.1)
+
+                logger.debug("Displaying precipitation plots")
+                plt.figure(precipitation_fig.number)
+                plt.draw()
+                plt.pause(0.1)
+
+                plt.figure(total_precipitation_fig.number)
+                plt.draw()
+                plt.pause(0.1)
+
+                logger.info("All plots displayed, waiting for user interaction...")
+                plt.show(block=True)
+            else:
+                logger.info("Skipping interactive plots (--no-plots flag used)")
+                plt.close('all')
+
+        except Exception as e:
+            logger.error(f"Error displaying plots: {e}")
+            raise
+
+        logger.info("=== Weather Data Analysis Completed Successfully ===")
+        return 0
+
+    except KeyboardInterrupt:
+        if logger:
+            logger.info("Analysis interrupted by user")
+        print("\nAnalysis interrupted by user")
+        return 1
+
+    except Exception as e:
+        if logger:
+            logger.error(f"Unexpected error occurred: {e}")
+            logger.debug("Exception details:", exc_info=True)
+        print(f"An error occurred: {e}")
+        import traceback
+        traceback.print_exc()
+        return 1
+
+    finally:
+        try:
+            if conn:
+                conn.close()
+                if logger:
+                    logger.info("Database connection closed")
+        except Exception as e:
+            if logger:
+                logger.error(f"Error closing database connection: {e}")
+
+if __name__ == "__main__":
+    sys.exit(main())

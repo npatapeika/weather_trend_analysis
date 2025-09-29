@@ -32,15 +32,30 @@ def parse_summarized_json(data):
     }
 
 def parse_json_file(filename):
-    with open(filename, 'r', encoding='utf-8') as file:
-        data = json.load(file)
+    if not os.path.exists(filename):
+        raise FileNotFoundError(f"File not found: {filename}")
+    
+    try:
+        with open(filename, 'r', encoding='utf-8') as file:
+            data = json.load(file)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Invalid JSON format in file {filename}: {e}")
+    except IOError as e:
+        raise IOError(f"Error reading file {filename}: {e}")
+    
+    if not data:
+        raise ValueError(f"Empty data in file: {filename}")
     
     if isinstance(data, list):
+        if not data:
+            raise ValueError(f"Empty list in file: {filename}")
         return parse_summarized_json(data)
-    elif 'results' in data:
+    elif isinstance(data, dict) and 'results' in data:
+        if not data['results']:
+            raise ValueError(f"Empty results in file: {filename}")
         return parse_detailed_json(data)
     else:
-        raise ValueError(f"Unknown JSON format in file: {filename}")
+        raise ValueError(f"Unknown JSON format in file: {filename}. Expected list or dict with 'results' key.")
 
 def process_station_data(station_folder, output_file):
     with open(output_file, 'w', newline='') as out_file:
@@ -59,8 +74,15 @@ def process_station_data(station_folder, output_file):
                     row['PRCP']
                 ])
                 print(f"Date: {row['date']}, Data: {[row['TMIN'], row['TMAX'], row['PRCP']]}")
-            except Exception as e:
+            except (FileNotFoundError, ValueError, IOError) as e:
                 print(f"Error processing {json_filename}: {str(e)}")
+                continue
+            except KeyError as e:
+                print(f"Missing required field in {json_filename}: {str(e)}")
+                continue
+            except Exception as e:
+                print(f"Unexpected error processing {json_filename}: {str(e)}")
+                continue
 
     print(f"Parsing complete for station {os.path.basename(station_folder)}. Output saved to {output_file}")
 
