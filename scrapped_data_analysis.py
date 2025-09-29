@@ -114,7 +114,12 @@ def process_variability_weather_data(df, year_column='year', date_column='date')
     # Normalize temperature variability to [0, 1] range
     min_variability = result['temperature_variability'].min()
     max_variability = result['temperature_variability'].max()
-    result['temperature_variability'] = (result['temperature_variability'] - min_variability) / (max_variability - min_variability)
+
+    # Handle case where all values are the same (division by zero)
+    if max_variability - min_variability > 0:
+        result['temperature_variability'] = (result['temperature_variability'] - min_variability) / (max_variability - min_variability)
+    else:
+        result['temperature_variability'] = 0.0
     
     return result
 

@@ -119,7 +119,7 @@ def optimize_dataframe_memory(df):
     reduction = (original_memory - optimized_memory) / original_memory * 100
     
     if reduction > 5:  # Only print if significant reduction
-        print(f"Memory optimization: {reduction:.1f}% reduction ({original_memory/1024**2:.1f}MB → {optimized_memory/1024**2:.1f}MB)")
+        print(f"Memory optimization: {reduction:.1f}% reduction ({original_memory/1024**2:.1f}MB -> {optimized_memory/1024**2:.1f}MB)")
     
     return df
 
@@ -319,7 +319,7 @@ def validate_and_clean_data(df: pd.DataFrame,
             if col in cleaned_df.columns:
                 null_count = cleaned_df[col].isnull().sum()
                 if null_count > 0:
-                    cleaned_df[col].fillna(fill_value, inplace=True)
+                    cleaned_df[col] = cleaned_df[col].fillna(fill_value)
                     logger.info(f"Filled {null_count} missing values in column '{col}' with {fill_value}")
 
     # Check data quality
