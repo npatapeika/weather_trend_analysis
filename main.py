@@ -15,7 +15,10 @@ from temperature_trend_analysis import *
 load_dotenv()
 
 def setup_logging(verbose=False, output_dir='.'):
-    """Setup logging configuration"""
+    """
+    Configure logging with file and console handlers.
+    Creates timestamped log file in output directory.
+    """
     log_level = logging.DEBUG if verbose else logging.INFO
     log_filename = os.path.join(output_dir, f"weather_analysis_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
 
@@ -44,6 +47,10 @@ def setup_logging(verbose=False, output_dir='.'):
     return logger, log_filename
 
 def parse_arguments():
+    """
+    Parse command-line arguments for weather data analysis.
+    Supports date ranges, station filtering, and output options.
+    """
     parser = argparse.ArgumentParser(
         description='Underground Weather Data Analysis Tool',
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -87,7 +94,10 @@ Examples:
     return parser.parse_args()
 
 def validate_arguments(args):
-    """Validate command line arguments"""
+    """
+    Validate command-line arguments and create output directory if needed.
+    Checks year ranges and directory permissions.
+    """
     logger = logging.getLogger(__name__)
 
     # Validate year range
@@ -114,7 +124,10 @@ def validate_arguments(args):
     logger.debug(f"Arguments validated successfully")
 
 def load_configuration(config_file, logger):
-    """Load configuration with proper error handling"""
+    """
+    Load configuration from JSON file with error handling.
+    Falls back to environment variables if file not found.
+    """
     config = {}
 
     try:
@@ -138,7 +151,10 @@ def load_configuration(config_file, logger):
     return config
 
 def prepare_dataframe(df, logger):
-    """Prepare dataframe with proper error handling"""
+    """
+    Prepare DataFrame for analysis by converting dates and extracting year/month.
+    Validates required columns and handles invalid dates.
+    """
     try:
         logger.info("Preparing dataframe for analysis")
 
@@ -165,7 +181,10 @@ def prepare_dataframe(df, logger):
         raise
 
 def main():
-    """Main execution function with comprehensive error handling"""
+    """
+    Main execution function that orchestrates the complete weather data analysis workflow.
+    Handles database connection, data retrieval, analysis, and visualization.
+    """
     logger = None
     conn = None
 

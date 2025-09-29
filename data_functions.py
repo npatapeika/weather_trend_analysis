@@ -14,12 +14,16 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 def get_athena_connection(config=None):
+    """
+    Establish connection to AWS Athena database.
+    Uses environment variables with fallback to config file for credentials.
+    """
     # Use environment variables with fallback to config file
     s3_aws_key_id = os.getenv('AWS_ACCESS_KEY_ID') or (config and config.get("s3_aws_key_id"))
     s3_aws_secret_key = os.getenv('AWS_SECRET_ACCESS_KEY') or (config and config.get("s3_aws_secret_key"))
     aws_region = os.getenv('AWS_REGION') or (config and config.get("aws_region"))
     athena_results_bucket = os.getenv('ATHENA_RESULTS_BUCKET') or (config and config.get("athena_results_bucket"))
-    
+
     if not all([s3_aws_key_id, s3_aws_secret_key, aws_region, athena_results_bucket]):
         raise ValueError("Missing required AWS configuration. Check environment variables or config file.")
 
@@ -31,36 +35,43 @@ def get_athena_connection(config=None):
     return conn
 
 def get_underground_weather_data(conn, table_name, start_year=None, end_year=None, station=None, chunk_size=None):
+    """
+    Query weather data from Athena database with optional filters.
+    Validates inputs, builds SQL query, and returns optimized DataFrame.
+    """
+    # Validate table name
     if not table_name:
         raise ValueError("Table name cannot be empty")
-    
+
+    # Validate year parameters
     if start_year is not None and (not isinstance(start_year, int) or start_year < 1900 or start_year > 2100):
         raise ValueError(f"Invalid start_year: {start_year}. Must be an integer between 1900 and 2100")
-    
+
     if end_year is not None and (not isinstance(end_year, int) or end_year < 1900 or end_year > 2100):
         raise ValueError(f"Invalid end_year: {end_year}. Must be an integer between 1900 and 2100")
-    
+
     if start_year and end_year and start_year > end_year:
         raise ValueError(f"start_year ({start_year}) cannot be greater than end_year ({end_year})")
-    
+
+    # Build SQL query with WHERE conditions
     weather_query = f"SELECT * FROM {table_name}"
-    
     conditions = []
-    
+
     if start_year is not None:
         conditions.append(f"YEAR(cast(date as date)) >= {start_year}")
-    
+
     if end_year is not None:
         conditions.append(f"YEAR(cast(date as date)) <= {end_year}")
-    
+
     if station is not None:
         # Sanitize station input to prevent SQL injection
         station = str(station).replace("'", "''")
         conditions.append(f"station = '{station}'")
-    
+
     if conditions:
         weather_query += " WHERE " + " AND ".join(conditions)
-    
+
+    # Execute query and handle errors
     try:
         if chunk_size:
             # Process data in chunks for large datasets
@@ -68,14 +79,14 @@ def get_underground_weather_data(conn, table_name, start_year=None, end_year=Non
             weather_df = pd.concat(chunk_iter, ignore_index=True)
         else:
             weather_df = pd.read_sql_query(weather_query, conn)
-        
+
         if weather_df is None or weather_df.empty:
             print(f"Warning: No data found for query: {weather_query}")
             return pd.DataFrame()
-        
+
         # Optimize memory usage
         weather_df = optimize_dataframe_memory(weather_df)
-        
+
         return weather_df
     except pd.DatabaseError as e:
         print(f"Database error executing query: {e}")
@@ -88,9 +99,12 @@ def get_underground_weather_data(conn, table_name, start_year=None, end_year=Non
         raise
 
 def optimize_dataframe_memory(df):
-    """Optimize DataFrame memory usage by converting data types"""
+    """
+    Reduce DataFrame memory usage by downcasting numeric types and converting to categories.
+    Reports memory savings if reduction exceeds 5%.
+    """
     original_memory = df.memory_usage(deep=True).sum()
-    
+
     # Convert object columns to category if they have few unique values
     for col in df.select_dtypes(include=['object']).columns:
         num_unique = df[col].nunique()

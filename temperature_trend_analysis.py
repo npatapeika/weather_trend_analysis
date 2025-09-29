@@ -7,7 +7,10 @@ from scrapped_data_analysis import *
 
 
 def analyze_temperature_trends(df):
-    """Analyze temperature trends with comprehensive error handling"""
+    """
+    Perform linear regression analysis on temperature trends by city and season.
+    Calculates slopes, R-squared values, and creates scatter plots with trend lines.
+    """
     logger = logging.getLogger(__name__)
 
     try:

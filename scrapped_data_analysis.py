@@ -19,9 +19,13 @@ station_to_city = {
 
 
 def process_seasonal_weather_data(df, year_column='year', month_column='month'):
+    """
+    Aggregate weather data by season, year, and city.
+    Maps stations to cities and calculates min/max/average temperatures per season.
+    """
     if df is None or df.empty:
         raise ValueError("DataFrame cannot be None or empty")
-    
+
     required_columns = [year_column, month_column, 'station', 'min_temp', 'max_temp']
     missing_columns = [col for col in required_columns if col not in df.columns]
     if missing_columns:
@@ -50,6 +54,10 @@ def process_seasonal_weather_data(df, year_column='year', month_column='month'):
     return result
 
 def plot_temperature_by_season(data, city):
+    """
+    Create line plot showing seasonal temperature trends for a specific city.
+    Displays min, average, and max temperatures by year for each season.
+    """
     if data is None or data.empty:
         raise ValueError("Data cannot be None or empty")
     
@@ -80,6 +88,10 @@ def plot_temperature_by_season(data, city):
     return fig
 
 def process_variability_weather_data(df, year_column='year', date_column='date'):
+    """
+    Calculate temperature variability and anomalies by season, year, and city.
+    Computes standard deviations and normalizes variability to 0-1 range.
+    """
     df[date_column] = pd.to_datetime(df[date_column])
     df['city'] = df['station'].map(station_to_city)
     
@@ -124,6 +136,10 @@ def process_variability_weather_data(df, year_column='year', date_column='date')
     return result
 
 def plot_temperature_variability(data, city):
+    """
+    Plot normalized temperature variability over time by season for a specific city.
+    Shows how temperature stability changes across years.
+    """
     fig, ax = plt.subplots(figsize=(12, 6))
     colors = {'Winter': 'blue', 'Spring': 'green', 'Summer': 'red', 'Fall': 'orange'}
 
@@ -150,7 +166,10 @@ def plot_temperature_variability(data, city):
 
 
 def analyze_and_plot_weather_data(df):
-    """Analyze and plot weather data with comprehensive error handling"""
+    """
+    Main analysis function that processes and plots seasonal weather data.
+    Creates temperature and variability plots for all mapped cities.
+    """
     logger = logging.getLogger(__name__)
 
     try:
@@ -194,7 +213,10 @@ def analyze_and_plot_weather_data(df):
         raise
 
 def process_precipitation_data_by_month(df, year_column='year', month_column='month'):
-    """Process precipitation data by month with error handling"""
+    """
+    Calculate average monthly precipitation by year and city.
+    Maps stations to cities and aggregates precipitation data.
+    """
     logger = logging.getLogger(__name__)
 
     try:
@@ -233,7 +255,10 @@ def process_precipitation_data_by_month(df, year_column='year', month_column='mo
         raise
 
 def plot_precipitation(data):
-    """Plot precipitation data with error handling"""
+    """
+    Create line plot of average monthly precipitation for all cities.
+    Displays precipitation patterns across 12 months.
+    """
     logger = logging.getLogger(__name__)
 
     try:
@@ -290,7 +315,10 @@ def plot_precipitation(data):
         raise
 
 def process_total_precipitation_by_year(df, year_column='year'):
-    """Process total precipitation by year with error handling"""
+    """
+    Calculate total annual precipitation by year and city.
+    Sums all precipitation values for each city-year combination.
+    """
     logger = logging.getLogger(__name__)
 
     try:
@@ -334,7 +362,10 @@ def process_total_precipitation_by_year(df, year_column='year'):
         raise
 
 def plot_total_precipitation_by_year(data):
-    """Plot total precipitation by year with error handling"""
+    """
+    Create line plot with trend lines for total annual precipitation by city.
+    Shows precipitation changes over time with linear regression slopes.
+    """
     logger = logging.getLogger(__name__)
 
     try:
